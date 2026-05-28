@@ -1,11 +1,23 @@
 package controllers
 
-import "gorm.io/gorm"
+import (
+	"voting-system/service"
+)
 
 type Handler struct {
-	DB *gorm.DB
+	Candidates *service.CandidateService
+	Voters     *service.VoterService
+	Votes      *service.VoteService
 }
 
-func NewHandler(db *gorm.DB) *Handler {
-	return &Handler{DB: db}
+func NewHandler(
+	candidates *service.CandidateService,
+	voters *service.VoterService,
+	votes *service.VoteService,
+) *Handler {
+	return &Handler{
+		Candidates: candidates,
+		Voters:     voters,
+		Votes:      votes,
+	}
 }

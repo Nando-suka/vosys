@@ -2,75 +2,92 @@ package controllers
 
 import (
 	"net/http"
-	"voting-system/models"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"voting-system/middleware"
 
 	"github.com/gin-gonic/gin"
 )
 
-// Menampilkan semua kandidat
+type CreateCandidateRequest struct {
+	Name    string `json:"name" binding:"required"`
+	Country string `json:"country" binding:"required"`
+}
+
 func (h *Handler) GetCandidates(c *gin.Context) {
-	var candidates []models.Candidate
-	h.DB.Find(&candidates)
+	candidates, err := h.Candidates.List()
+	if err != nil {
+		middleware.RespondError(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, candidates)
 }
 
-// Menampilkan Kandidat Berdasarkan ID
 func (h *Handler) GetCandidateByID(c *gin.Context) {
-	id := c.Param("id")
-	var candidate models.Candidate
-
-	if err := h.DB.First(&candidate, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Kandidat tidak ditemukan"})
+	id, err := parseID(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid candidate id"})
 		return
 	}
 
+	candidate, err := h.Candidates.GetByID(id)
+	if err != nil {
+		middleware.RespondError(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, candidate)
 }
 
-// Menampilkan hasil voting
 func (h *Handler) GetCandidateRanking(c *gin.Context) {
-	var candidates []models.Candidate
-	h.DB.Order("votes desc").Find(&candidates)
+	candidates, err := h.Candidates.Ranking()
+	if err != nil {
+		middleware.RespondError(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, candidates)
 }
 
-// Menambahkan kandidat baru
 func (h *Handler) CreateCandidate(c *gin.Context) {
-	var candidate models.Candidate
-
-	// Bind JSON dari request ke struct
-	if err := c.ShouldBindJSON(&candidate); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	var req CreateCandidateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
 		return
 	}
 
-	// Simpan ke database
-	if err := h.DB.Create(&candidate).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menambahkan kandidat"})
+	req.Name = strings.TrimSpace(req.Name)
+	req.Country = strings.TrimSpace(req.Country)
+	if utf8.RuneCountInString(req.Name) < 2 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "name must be at least 2 characters"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Kandidat berhasil ditambahkan", "candidate": candidate})
+	candidate, err := h.Candidates.Create(req.Name, req.Country)
+	if err != nil {
+		middleware.RespondError(c, err)
+		return
+	}
 
+	c.JSON(http.StatusCreated, gin.H{"message": "candidate created", "candidate": candidate})
 }
 
 func (h *Handler) DeleteCandidate(c *gin.Context) {
-	// Ambil ID kandidat dari URL
-	id := c.Param("id")
-
-	// Cari kandidat berdasarkan ID
-	var candidate models.Candidate
-	if err := h.DB.First(&candidate, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Kandidat tidak ditemukan"})
+	id, err := parseID(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid candidate id"})
 		return
 	}
 
-	// Hapus kandidat dari database
-	if err := h.DB.Delete(&candidate).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal menghapus kandidat"})
+	if err := h.Candidates.Delete(id); err != nil {
+		middleware.RespondError(c, err)
 		return
 	}
 
-	// Kirim respons sukses
-	c.JSON(http.StatusOK, gin.H{"message": "Kandidat berhasil dihapus"})
+	c.JSON(http.StatusOK, gin.H{"message": "candidate deleted"})
+}
+
+func parseID(raw string) (uint, error) {
+	id, err := strconv.ParseUint(raw, 10, 32)
+	return uint(id), err
 }

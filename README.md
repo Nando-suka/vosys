@@ -18,22 +18,38 @@ This project is designed for first-time backend learning: CRUD data, voting flow
 - Simple web demo page for manual testing (`/`)
 - MySQL integration tests
 
-## Project Structure
+## Project Structure (Layered Architecture)
 
 ```text
 voting-system/
-  controllers/
-  database/
-  models/
-  routes/
-  web/
+  config/          # environment-based configuration
+  database/        # DB connection + migration + pool
+  models/          # GORM entities
+  repository/      # data access layer
+  service/         # business rules
+  controllers/     # HTTP handlers (thin)
+  middleware/      # logger, rate limit, auth, error mapping
+  errorspkg/       # domain errors
+  routes/          # route wiring + middleware stack
+  web/             # demo UI
   main.go
-  vote_integration_test.go
 ```
+
+### Why this structure
+
+- **Repository**: only talks to database.
+- **Service**: contains business rules (one vote per voter, validation).
+- **Controller**: translates HTTP request/response only.
+- **Middleware**: cross-cutting concerns (logging, rate limit, auth).
+- **errorspkg**: consistent API error format.
 
 ## API Endpoints
 
+Versioned routes are available under `/api/v1/*`.
+Legacy routes (without prefix) are still supported for compatibility.
+
 - `GET /` -> demo page
+- `GET /api/v1/candidates`
 - `GET /candidates`
 - `GET /candidates/:id`
 - `GET /candidates/ranking`
@@ -88,6 +104,9 @@ Windows PowerShell:
 
 ```powershell
 $env:DB_DSN="root:@tcp(127.0.0.1:3306)/dbvoting?charset=utf8mb4&parseTime=True&loc=Local"
+$env:GIN_MODE="debug"
+$env:RATE_LIMIT="100"
+$env:RATE_LIMIT_WINDOW_SEC="60"
 ```
 
 2. Run app:

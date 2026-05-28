@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
+	"voting-system/config"
 	"voting-system/models"
 	"voting-system/routes"
 
@@ -18,9 +20,9 @@ import (
 func setupTestRouter(t *testing.T) (*gorm.DB, *gin.Engine) {
 	t.Helper()
 
-	dsn := os.Getenv("root:@tcp(127.0.0.1:3306)/dbvoting")
+	dsn := os.Getenv("TEST_DB_DSN")
 	if dsn == "" {
-		t.Skip("TEST_DB_DSN belum di-set, test integrasi MySQL dilewati")
+		t.Skip("TEST_DB_DSN is not set, skipping MySQL integration tests")
 	}
 
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
@@ -36,7 +38,8 @@ func setupTestRouter(t *testing.T) (*gorm.DB, *gin.Engine) {
 	db.Exec("DELETE FROM candidates")
 
 	gin.SetMode(gin.TestMode)
-	return db, routes.SetupRouter(db)
+	cfg := &config.Config{GinMode: gin.TestMode, RateLimit: 1000, RateLimitWindow: time.Minute}
+	return db, routes.SetupRouter(db, cfg)
 }
 
 func TestVoteSuccess(t *testing.T) {

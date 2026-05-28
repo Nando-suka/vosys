@@ -4,17 +4,38 @@ import (
 	"context"
 	"net/http"
 	"time"
+	"voting-system/config"
 	"voting-system/controllers"
+	"voting-system/middleware"
+	"voting-system/repository"
+	"voting-system/service"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
-func SetupRouter(db *gorm.DB) *gin.Engine {
-	r := gin.Default()
-	h := controllers.NewHandler(db)
+func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
+	gin.SetMode(cfg.GinMode)
+
+	r := gin.New()
+	r.Use(gin.Recovery())
+	r.Use(middleware.Logger())
+
+	rl := middleware.NewRateLimiter(cfg.RateLimit, cfg.RateLimitWindow)
+	r.Use(rl.Middleware())
+
+	candidateRepo := repository.NewCandidateRepository(db)
+	voterRepo := repository.NewVoterRepository(db)
+	voteRepo := repository.NewVoteRepository(db)
+
+	h := controllers.NewHandler(
+		service.NewCandidateService(candidateRepo),
+		service.NewVoterService(voterRepo),
+		service.NewVoteService(voteRepo),
+	)
+
 	r.GET("/healthz", func(c *gin.Context) {
-		c.JSON(200, gin.H{"status": "ok"})
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 	r.GET("/readyz", func(c *gin.Context) {
 		sqlDB, err := db.DB()
@@ -33,17 +54,31 @@ func SetupRouter(db *gorm.DB) *gin.Engine {
 
 		c.JSON(http.StatusOK, gin.H{"status": "ready"})
 	})
+
 	r.StaticFile("/", "./web/index.html")
 
-	// Endpoint untuk kandidat
-	r.GET("/candidates", h.GetCandidates)               // Lihat semua kandidat
-	r.GET("/candidates/:id", h.GetCandidateByID)        // Lihat kandidat yang ada berdasarkan ID
-	r.GET("/candidates/ranking", h.GetCandidateRanking) // Update Ranking
-	r.POST("/candidates", h.CreateCandidate)            // Tambah kandidat baru
-	r.DELETE("/candidates/:id", h.DeleteCandidate)      // Hapus kandidat
-	r.POST("/vote", h.Vote)                             // Voting utama via voter
-	r.GET("/voters", h.GetVoters)                       // Lihat semua voter
-	r.POST("/voters", h.CreateVoter)                    // Tambah voter baru
+	api := r.Group("/api/v1")
+	{
+		api.GET("/candidates", h.GetCandidates)
+		api.GET("/candidates/ranking", h.GetCandidateRanking)
+		api.GET("/candidates/:id", h.GetCandidateByID)
+		api.POST("/candidates", h.CreateCandidate)
+		api.DELETE("/candidates/:id", h.DeleteCandidate)
+
+		api.GET("/voters", h.GetVoters)
+		api.POST("/voters", h.CreateVoter)
+		api.POST("/vote", h.Vote)
+	}
+
+	// Backward-compatible routes for existing clients and demo page.
+	r.GET("/candidates", h.GetCandidates)
+	r.GET("/candidates/ranking", h.GetCandidateRanking)
+	r.GET("/candidates/:id", h.GetCandidateByID)
+	r.POST("/candidates", h.CreateCandidate)
+	r.DELETE("/candidates/:id", h.DeleteCandidate)
+	r.GET("/voters", h.GetVoters)
+	r.POST("/voters", h.CreateVoter)
+	r.POST("/vote", h.Vote)
 
 	return r
 }

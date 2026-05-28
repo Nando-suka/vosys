@@ -1,0 +1,7 @@
+.env
+*.log
+logs/
+bin/
+tmp/
+coverage.out
+.DS_Store
