@@ -42,6 +42,8 @@ voting-system/
 - `GET /voters`
 - `POST /voters`
 - `POST /vote`
+- `GET /healthz` (app process health)
+- `GET /readyz` (app + database readiness)
 
 ### Example Payloads
 
@@ -98,6 +100,126 @@ go run .
 
 `http://localhost:8080`
 
+4. Check service health:
+
+`http://localhost:8080/healthz`
+
+5. Check service readiness (must include DB ready):
+
+`http://localhost:8080/readyz`
+
+## Containerization (Docker + Compose)
+
+This setup is recommended for scalable local development because app and MySQL run in isolated services.
+
+### 1) Prepare environment file
+
+Copy `.env.example` into `.env`, then adjust values if needed.
+
+Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+### 2) Build and run containers
+
+```powershell
+docker compose up --build -d
+```
+
+### 3) Verify
+
+- API + demo web: `http://localhost:8080`
+- Health endpoint: `http://localhost:8080/healthz`
+- Readiness endpoint: `http://localhost:8080/readyz`
+
+### 4) Stop containers
+
+```powershell
+docker compose down
+```
+
+To also remove MySQL data volume:
+
+```powershell
+docker compose down -v
+```
+
+## Scalability Notes
+
+- App is stateless, so it can be scaled horizontally (multiple app containers).
+- Database uses connection pool settings for more stable traffic handling.
+- `/healthz` endpoint is provided for health checks.
+- `/readyz` verifies DB connectivity so deployment can detect when app is really ready.
+- For real production scale, add:
+  - reverse proxy/load balancer (Nginx/Traefik)
+  - managed MySQL or replicated database topology
+  - external cache/message broker if needed
+
+## Smooth Run Setup (Step-by-Step)
+
+This section is the safest path for first run and troubleshooting.
+
+### Local (without Docker)
+
+1. Start MySQL and make sure DB exists:
+   - Database name example: `dbvoting`
+2. Set env variable in the same terminal:
+
+```powershell
+$env:DB_DSN="root:@tcp(127.0.0.1:3306)/dbvoting?charset=utf8mb4&parseTime=True&loc=Local"
+$env:PORT="8080"
+```
+
+3. Run:
+
+```powershell
+go run .
+```
+
+4. Validate in order:
+   - `GET /healthz` should return `ok`
+   - `GET /readyz` should return `ready`
+   - open `http://localhost:8080` for web demo
+
+### Docker Compose (recommended)
+
+1. Copy env file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+2. Start services:
+
+```powershell
+docker compose up --build -d
+```
+
+3. Check status:
+
+```powershell
+docker compose ps
+docker compose logs -f app
+```
+
+4. Validate:
+   - `http://localhost:8080/healthz`
+   - `http://localhost:8080/readyz`
+   - `http://localhost:8080`
+
+### Troubleshooting Quick List
+
+- Error `DB_DSN tidak boleh kosong`
+  - You forgot to set `DB_DSN` in the current terminal.
+- `readyz` fails but `healthz` is ok
+  - App is alive, but cannot reach MySQL. Check DSN host/port/user/password/database.
+- Port `8080` already used
+  - Change `PORT` env or stop the process using 8080.
+- Docker app restarts repeatedly
+  - Run `docker compose logs -f app` and `docker compose logs -f mysql` to inspect startup failures.
+
 ## Run Tests (MySQL Integration)
 
 Use a separate database for tests, for example `dbvoting_test`.
@@ -125,6 +247,10 @@ git push -u origin main
 ```
 
 If this folder is already inside another git repository, create a new GitHub repository from that current root and push normally from your current branch.
+
+### Suggested first repository description
+
+`A beginner-friendly Golang voting system with Gin, GORM, MySQL, integration tests, and Docker Compose setup.`
 
 ## Learning Notes
 

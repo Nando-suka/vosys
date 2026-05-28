@@ -1,8 +1,10 @@
 package controllers
 
 import (
-	"errors"
 	"net/http"
+	"strings"
+	"unicode/utf8"
+	errpkg "voting-system/errorspkg"
 	"voting-system/models"
 
 	"github.com/gin-gonic/gin"
@@ -16,8 +18,8 @@ type VoteRequest struct {
 }
 
 type CreateVoterRequest struct {
-	Name  string `json:"name" binding:"required"`
-	Email string `json:"email" binding:"required,email"`
+	Name  string `json:"name" binding:"required,min=2,max=100"`
+	Email string `json:"email" binding:"required,email,max=255"`
 }
 
 func (h *Handler) GetVoters(c *gin.Context) {
@@ -36,6 +38,14 @@ func (h *Handler) CreateVoter(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Payload tidak valid"})
 		return
 	}
+
+	req.Name = strings.TrimSpace(req.Name)
+	if utf8.RuneCountInString(req.Name) < 2 || utf8.RuneCountInString(req.Name) > 100 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Nama harus antara 2-100 karakter"})
+		return
+	}
+
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 
 	voter := models.Voter{
 		Name:  req.Name,
@@ -61,15 +71,21 @@ func (h *Handler) Vote(c *gin.Context) {
 	err := h.DB.Transaction(func(tx *gorm.DB) error {
 		var voter models.Voter
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&voter, voteData.VoterID).Error; err != nil {
+			if errpkg.Is(err, gorm.ErrRecordNotFound) {
+				return errpkg.ErrVoterNotFound(voteData.VoterID)
+			}
 			return err
 		}
 
 		if voter.Voted {
-			return errors.New("Telah dipilih")
+			return errpkg.ErrAlreadyVotedError()
 		}
 
 		var candidate models.Candidate
 		if err := tx.First(&candidate, voteData.CandidateID).Error; err != nil {
+			if errpkg.Is(err, gorm.ErrRecordNotFound) {
+				return errpkg.ErrCandidateNotFound(voteData.CandidateID)
+			}
 			return err
 		}
 
@@ -90,9 +106,9 @@ func (h *Handler) Vote(c *gin.Context) {
 
 	if err != nil {
 		switch {
-		case err.Error() == "already_voted":
+		case errpkg.Is(err, errpkg.ErrAlreadyVoted):
 			c.JSON(http.StatusConflict, gin.H{"error": "Voter sudah melakukan voting"})
-		case errors.Is(err, gorm.ErrRecordNotFound):
+		case errpkg.Is(err, errpkg.ErrNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "Voter atau kandidat tidak ditemukan"})
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Gagal memproses voting"})

@@ -2,12 +2,11 @@ package models
 
 import "gorm.io/gorm"
 
-// Model pemilih
 type Voter struct {
 	gorm.Model
-	Name        string `gorm:"size:255;not null" json:"name"`
-	Email       string `gorm:"unique;not null" json:"email"`
-	Voted       bool   `gorm:"default:false" json:"voted"`
+	Name        string  `json:"name" gorm:"size:255;not null"`
+	Email       string  `json:"email" gorm:"uniqueIndex:idx_email;not null" validate:"required,email,max=255"`
+	Voted       bool    `json:"-" gorm:"default:false;index"`
 	CandidateID uint   `json:"candidate_id"`
 	Candidate   Candidate `gorm:"foreignKey:CandidateID"`
 }
