@@ -17,6 +17,7 @@ This project is designed for first-time backend learning: CRUD data, voting flow
 - Ranking endpoint sorted by total votes
 - Simple web demo page for manual testing (`/`)
 - MySQL integration tests
+- Optional JWT admin auth for protected candidate management endpoints
 
 ## Project Structure (Layered Architecture)
 
@@ -32,6 +33,8 @@ voting-system/
   errorspkg/       # domain errors
   routes/          # route wiring + middleware stack
   web/             # demo UI
+  postman/         # Postman collection for API testing
+  scripts/         # helper scripts (run-local.ps1)
   main.go
 ```
 
@@ -58,6 +61,7 @@ Legacy routes (without prefix) are still supported for compatibility.
 - `GET /voters`
 - `POST /voters`
 - `POST /vote`
+- `POST /auth/login` (get admin JWT token)
 - `GET /healthz` (app process health)
 - `GET /readyz` (app + database readiness)
 
@@ -90,6 +94,23 @@ Vote:
 }
 ```
 
+Admin login (when `AUTH_ENABLED=true`):
+
+```json
+{
+  "email": "admin@voting.local",
+  "password": "admin123"
+}
+```
+
+Use returned token for protected endpoints:
+
+`Authorization: Bearer <token>`
+
+Protected when auth is enabled:
+- `POST /candidates`
+- `DELETE /candidates/:id`
+
 ## Prerequisites
 
 - Go 1.23+
@@ -107,12 +128,22 @@ $env:DB_DSN="root:@tcp(127.0.0.1:3306)/dbvoting?charset=utf8mb4&parseTime=True&l
 $env:GIN_MODE="debug"
 $env:RATE_LIMIT="100"
 $env:RATE_LIMIT_WINDOW_SEC="60"
+$env:AUTH_ENABLED="true"
+$env:ADMIN_EMAIL="admin@voting.local"
+$env:ADMIN_PASSWORD="admin123"
+$env:JWT_SECRET="change-me-in-production"
 ```
 
-2. Run app:
+2. Run app (option A — manual):
 
 ```powershell
 go run .
+```
+
+Or option B — helper script (sets common env defaults):
+
+```powershell
+.\scripts\run-local.ps1
 ```
 
 3. Open:
@@ -126,6 +157,42 @@ go run .
 5. Check service readiness (must include DB ready):
 
 `http://localhost:8080/readyz`
+
+### Web demo workflow (with auth enabled)
+
+1. Open `http://localhost:8080`
+2. **Login** as admin (default: `admin@voting.local` / `admin123`)
+3. **Create candidate** (uses JWT automatically)
+4. **Delete candidate** from the table (admin only)
+5. **Create voter** → **Vote** (public, no admin token needed)
+
+## Postman / API testing
+
+Import the collection:
+
+`postman/Voting-System.postman_collection.json`
+
+Steps:
+
+1. Set collection variable `baseUrl` = `http://localhost:8080`
+2. Run **Auth → Admin Login** (saves `adminToken` automatically)
+3. Run **Candidates → Create Candidate (Admin)** or **Delete Candidate (Admin)**
+4. Run **Voters → Create Voter** then **Vote → Cast Vote**
+
+PowerShell quick test (without Postman):
+
+```powershell
+# Login
+$login = Invoke-RestMethod -Method POST -Uri http://localhost:8080/auth/login `
+  -ContentType application/json `
+  -Body '{"email":"admin@voting.local","password":"admin123"}'
+
+# Create candidate (admin)
+Invoke-RestMethod -Method POST -Uri http://localhost:8080/candidates `
+  -Headers @{ Authorization = "Bearer $($login.token)" } `
+  -ContentType application/json `
+  -Body '{"name":"Alice","country":"Indonesia"}'
+```
 
 ## Containerization (Docker + Compose)
 

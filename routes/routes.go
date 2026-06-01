@@ -19,6 +19,7 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 
 	r := gin.New()
 	r.Use(gin.Recovery())
+	r.Use(middleware.CORS())
 	r.Use(middleware.Logger())
 
 	rl := middleware.NewRateLimiter(cfg.RateLimit, cfg.RateLimitWindow)
@@ -33,6 +34,9 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 		service.NewVoterService(voterRepo),
 		service.NewVoteService(voteRepo),
 	)
+
+	authMW := middleware.NewAuthMiddleware(cfg.JWTSecret, cfg.JWTExpiry)
+	authHandler := controllers.NewAuthHandler(authMW, cfg.AdminEmail, cfg.AdminPassword)
 
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -57,28 +61,30 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 
 	r.StaticFile("/", "./web/index.html")
 
-	api := r.Group("/api/v1")
-	{
-		api.GET("/candidates", h.GetCandidates)
-		api.GET("/candidates/ranking", h.GetCandidateRanking)
-		api.GET("/candidates/:id", h.GetCandidateByID)
-		api.POST("/candidates", h.CreateCandidate)
-		api.DELETE("/candidates/:id", h.DeleteCandidate)
-
-		api.GET("/voters", h.GetVoters)
-		api.POST("/voters", h.CreateVoter)
-		api.POST("/vote", h.Vote)
-	}
-
-	// Backward-compatible routes for existing clients and demo page.
-	r.GET("/candidates", h.GetCandidates)
-	r.GET("/candidates/ranking", h.GetCandidateRanking)
-	r.GET("/candidates/:id", h.GetCandidateByID)
-	r.POST("/candidates", h.CreateCandidate)
-	r.DELETE("/candidates/:id", h.DeleteCandidate)
-	r.GET("/voters", h.GetVoters)
-	r.POST("/voters", h.CreateVoter)
-	r.POST("/vote", h.Vote)
+	registerRoutes(r.Group("/api/v1"), h, authHandler, authMW, cfg)
+	registerRoutes(r.Group(""), h, authHandler, authMW, cfg)
 
 	return r
+}
+
+func registerRoutes(group *gin.RouterGroup, h *controllers.Handler, authHandler *controllers.AuthHandler, authMW *middleware.AuthMiddleware, cfg *config.Config) {
+	group.POST("/auth/login", authHandler.Login)
+
+	group.GET("/candidates", h.GetCandidates)
+	group.GET("/candidates/ranking", h.GetCandidateRanking)
+	group.GET("/candidates/:id", h.GetCandidateByID)
+
+	if cfg.AuthEnabled {
+		admin := group.Group("")
+		admin.Use(authMW.RequireAuth(), authMW.RequireRole(authMW.AdminRole))
+		admin.POST("/candidates", h.CreateCandidate)
+		admin.DELETE("/candidates/:id", h.DeleteCandidate)
+	} else {
+		group.POST("/candidates", h.CreateCandidate)
+		group.DELETE("/candidates/:id", h.DeleteCandidate)
+	}
+
+	group.GET("/voters", h.GetVoters)
+	group.POST("/voters", h.CreateVoter)
+	group.POST("/vote", h.Vote)
 }

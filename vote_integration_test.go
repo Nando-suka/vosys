@@ -17,7 +17,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func setupTestRouter(t *testing.T) (*gorm.DB, *gin.Engine) {
+func setupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
 	dsn := os.Getenv("TEST_DB_DSN")
@@ -36,14 +36,29 @@ func setupTestRouter(t *testing.T) (*gorm.DB, *gin.Engine) {
 
 	db.Exec("DELETE FROM voters")
 	db.Exec("DELETE FROM candidates")
+	return db
+}
 
+func setupTestRouter(t *testing.T, cfg *config.Config) (*gorm.DB, *gin.Engine) {
+	t.Helper()
+
+	db := setupTestDB(t)
 	gin.SetMode(gin.TestMode)
-	cfg := &config.Config{GinMode: gin.TestMode, RateLimit: 1000, RateLimitWindow: time.Minute}
+	if cfg == nil {
+		cfg = &config.Config{
+			GinMode:         gin.TestMode,
+			RateLimit:       1000,
+			RateLimitWindow: time.Minute,
+			AuthEnabled:     false,
+			JWTSecret:       "test-secret",
+			JWTExpiry:       time.Hour,
+		}
+	}
 	return db, routes.SetupRouter(db, cfg)
 }
 
 func TestVoteSuccess(t *testing.T) {
-	db, router := setupTestRouter(t)
+	db, router := setupTestRouter(t, nil)
 
 	candidate := models.Candidate{Name: "Alice", Country: "ID"}
 	voter := models.Voter{Name: "Budi", Email: "budi.vote@test.local"}
@@ -72,7 +87,7 @@ func TestVoteSuccess(t *testing.T) {
 }
 
 func TestVoteTwiceReturnsConflict(t *testing.T) {
-	db, router := setupTestRouter(t)
+	db, router := setupTestRouter(t, nil)
 
 	candidate := models.Candidate{Name: "Bob", Country: "ID"}
 	voter := models.Voter{Name: "Cici", Email: "cici.vote@test.local", Voted: true}

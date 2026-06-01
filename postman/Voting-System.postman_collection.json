@@ -1,0 +1,143 @@
+{
+  "info": {
+    "name": "Voting System API",
+    "description": "Golang voting system — Gin + MySQL. Set `baseUrl` and run Admin Login first when AUTH_ENABLED=true.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "adminToken", "value": "" },
+    { "key": "candidateId", "value": "1" },
+    { "key": "voterId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Healthz",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/healthz"
+          }
+        },
+        {
+          "name": "Readyz",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/readyz"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Admin Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('adminToken', json.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@voting.local\",\n  \"password\": \"admin123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Candidates",
+      "item": [
+        {
+          "name": "List Candidates",
+          "request": { "method": "GET", "url": "{{baseUrl}}/candidates" }
+        },
+        {
+          "name": "Ranking",
+          "request": { "method": "GET", "url": "{{baseUrl}}/candidates/ranking" }
+        },
+        {
+          "name": "Get Candidate By ID",
+          "request": { "method": "GET", "url": "{{baseUrl}}/candidates/{{candidateId}}" }
+        },
+        {
+          "name": "Create Candidate (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Alice\",\n  \"country\": \"Indonesia\"\n}"
+            },
+            "url": "{{baseUrl}}/candidates"
+          }
+        },
+        {
+          "name": "Delete Candidate (Admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/candidates/{{candidateId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Voters",
+      "item": [
+        {
+          "name": "List Voters",
+          "request": { "method": "GET", "url": "{{baseUrl}}/voters" }
+        },
+        {
+          "name": "Create Voter",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Budi\",\n  \"email\": \"budi@example.com\"\n}"
+            },
+            "url": "{{baseUrl}}/voters"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Vote",
+      "item": [
+        {
+          "name": "Cast Vote",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"voter_id\": {{voterId}},\n  \"candidate_id\": {{candidateId}}\n}"
+            },
+            "url": "{{baseUrl}}/vote"
+          }
+        }
+      ]
+    }
+  ]
+}

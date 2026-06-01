@@ -15,7 +15,9 @@ type Config struct {
 	JWTExpiry      time.Duration
 	RateLimit      int
 	RateLimitWindow time.Duration
-	AuthEnabled    bool
+	AuthEnabled     bool
+	AdminEmail      string
+	AdminPassword   string
 }
 
 // Load reads configuration from environment variables with sensible defaults.
@@ -32,7 +34,9 @@ func Load() *Config {
 		JWTExpiry:       time.Duration(jwtExpiryHours) * time.Hour,
 		RateLimit:       rateLimit,
 		RateLimitWindow: time.Duration(windowSec) * time.Second,
-		AuthEnabled:     getEnv("AUTH_ENABLED", "false") == "true",
+		AuthEnabled:   getEnv("AUTH_ENABLED", "false") == "true",
+		AdminEmail:    getEnv("ADMIN_EMAIL", "admin@voting.local"),
+		AdminPassword: getEnv("ADMIN_PASSWORD", "admin123"),
 	}
 }
 
