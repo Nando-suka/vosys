@@ -2,6 +2,7 @@ package routes
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"time"
 	"voting-system/config"
@@ -28,6 +29,7 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	candidateRepo := repository.NewCandidateRepository(db)
 	voterRepo := repository.NewVoterRepository(db)
 	voteRepo := repository.NewVoteRepository(db)
+	authRepo := repository.NewAuthRepository(db)
 
 	h := controllers.NewHandler(
 		service.NewCandidateService(candidateRepo),
@@ -35,8 +37,14 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 		service.NewVoteService(voteRepo),
 	)
 
-	authMW := middleware.NewAuthMiddleware(cfg.JWTSecret, cfg.JWTExpiry)
-	authHandler := controllers.NewAuthHandler(authMW, cfg.AdminEmail, cfg.AdminPassword)
+	authMW := middleware.NewAuthMiddleware(cfg.JWTSecret, cfg.AccessTokenExpiry)
+	authService := service.NewAuthService(authRepo, authMW, cfg.RefreshTokenExpiry)
+	if cfg.BootstrapAdmin {
+		if err := authService.EnsureBootstrapAdmin(cfg.AdminEmail, cfg.AdminPassword); err != nil {
+			log.Fatalf("failed to bootstrap admin user: %v", err)
+		}
+	}
+	authHandler := controllers.NewAuthHandler(authService)
 
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -69,6 +77,7 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 
 func registerRoutes(group *gin.RouterGroup, h *controllers.Handler, authHandler *controllers.AuthHandler, authMW *middleware.AuthMiddleware, cfg *config.Config) {
 	group.POST("/auth/login", authHandler.Login)
+	group.POST("/auth/refresh", authHandler.Refresh)
 
 	group.GET("/candidates", h.GetCandidates)
 	group.GET("/candidates/ranking", h.GetCandidateRanking)

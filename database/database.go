@@ -37,7 +37,7 @@ func Connect(dsn string) *gorm.DB {
 	sqlDB.SetConnMaxLifetime(5 * time.Minute)
 	sqlDB.SetConnMaxIdleTime(2 * time.Minute)
 
-	if err := db.AutoMigrate(&models.Candidate{}, &models.Voter{}); err != nil {
+	if err := db.AutoMigrate(&models.Candidate{}, &models.Voter{}, &models.Admin{}, &models.RefreshToken{}); err != nil {
 		log.Fatal("failed to migrate tables: ", err)
 	}
 

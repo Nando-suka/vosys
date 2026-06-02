@@ -30,7 +30,7 @@ func setupTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("gagal koneksi test database: %v", err)
 	}
 
-	if err := db.AutoMigrate(&models.Candidate{}, &models.Voter{}); err != nil {
+	if err := db.AutoMigrate(&models.Candidate{}, &models.Voter{}, &models.Admin{}, &models.RefreshToken{}); err != nil {
 		t.Fatalf("gagal migrasi test database: %v", err)
 	}
 
@@ -46,12 +46,13 @@ func setupTestRouter(t *testing.T, cfg *config.Config) (*gorm.DB, *gin.Engine) {
 	gin.SetMode(gin.TestMode)
 	if cfg == nil {
 		cfg = &config.Config{
-			GinMode:         gin.TestMode,
-			RateLimit:       1000,
-			RateLimitWindow: time.Minute,
-			AuthEnabled:     false,
-			JWTSecret:       "test-secret",
-			JWTExpiry:       time.Hour,
+			GinMode:            gin.TestMode,
+			RateLimit:          1000,
+			RateLimitWindow:    time.Minute,
+			AuthEnabled:        false,
+			JWTSecret:          "test-secret",
+			AccessTokenExpiry:  15 * time.Minute,
+			RefreshTokenExpiry: 24 * time.Hour,
 		}
 	}
 	return db, routes.SetupRouter(db, cfg)

@@ -83,6 +83,7 @@
       const authStatus = document.getElementById("authStatus");
       const candidateTable = document.getElementById("candidateTable");
       let adminToken = localStorage.getItem("admin_token") || "";
+      let refreshToken = localStorage.getItem("refresh_token") || "";
 
       updateAuthStatus();
 
@@ -124,9 +125,11 @@
           email: document.getElementById("adminEmail").value,
           password: document.getElementById("adminPassword").value,
         });
-        if (res.ok && data.token) {
-          adminToken = data.token;
+        if (res.ok && data.access_token) {
+          adminToken = data.access_token;
+          refreshToken = data.refresh_token || "";
           localStorage.setItem("admin_token", adminToken);
+          if (refreshToken) localStorage.setItem("refresh_token", refreshToken);
           updateAuthStatus();
         } else {
           authStatus.textContent = "Login failed. Check credentials or AUTH_ENABLED.";
@@ -136,7 +139,9 @@
 
       function adminLogout() {
         adminToken = "";
+        refreshToken = "";
         localStorage.removeItem("admin_token");
+        localStorage.removeItem("refresh_token");
         updateAuthStatus();
         print("Logged out.");
       }

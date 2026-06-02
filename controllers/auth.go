@@ -2,31 +2,29 @@ package controllers
 
 import (
 	"net/http"
-	"strings"
-
-	errpkg "voting-system/errorspkg"
 	"voting-system/middleware"
+	"voting-system/service"
 
 	"github.com/gin-gonic/gin"
 )
 
 type AuthHandler struct {
-	auth         *middleware.AuthMiddleware
-	adminEmail   string
-	adminPassword string
+	service *service.AuthService
 }
 
-func NewAuthHandler(auth *middleware.AuthMiddleware, adminEmail, adminPassword string) *AuthHandler {
+func NewAuthHandler(service *service.AuthService) *AuthHandler {
 	return &AuthHandler{
-		auth:          auth,
-		adminEmail:    strings.ToLower(strings.TrimSpace(adminEmail)),
-		adminPassword: adminPassword,
+		service: service,
 	}
 }
 
 type LoginRequest struct {
 	Email    string `json:"email" binding:"required,email"`
 	Password string `json:"password" binding:"required"`
+}
+
+type RefreshRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {
@@ -36,22 +34,41 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if email != h.adminEmail || req.Password != h.adminPassword {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
-		return
-	}
-
-	token, err := h.auth.GenerateToken(1, email, h.auth.AdminRole)
+	tokens, err := h.service.Login(req.Email, req.Password, c.Request.UserAgent(), c.ClientIP())
 	if err != nil {
-		middleware.RespondError(c, errpkg.NewAppError("TOKEN_ERROR", "failed to generate token", err))
+		middleware.RespondError(c, err)
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"token":      token,
-		"token_type": "Bearer",
-		"role":       h.auth.AdminRole,
-		"expires_in": int(h.auth.TokenExpiry.Seconds()),
+		"access_token":             tokens.AccessToken,
+		"access_token_expires_in":  tokens.AccessTokenExpiresIn,
+		"refresh_token":            tokens.RefreshToken,
+		"refresh_token_expires_in": tokens.RefreshTokenExpiresIn,
+		"token_type":               "Bearer",
+		"role":                     tokens.Role,
+	})
+}
+
+func (h *AuthHandler) Refresh(c *gin.Context) {
+	var req RefreshRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+		return
+	}
+
+	tokens, err := h.service.Refresh(req.RefreshToken, c.Request.UserAgent(), c.ClientIP())
+	if err != nil {
+		middleware.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"access_token":             tokens.AccessToken,
+		"access_token_expires_in":  tokens.AccessTokenExpiresIn,
+		"refresh_token":            tokens.RefreshToken,
+		"refresh_token_expires_in": tokens.RefreshTokenExpiresIn,
+		"token_type":               "Bearer",
+		"role":                     tokens.Role,
 	})
 }

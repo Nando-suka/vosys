@@ -22,9 +22,11 @@ func authTestConfig() *config.Config {
 		RateLimitWindow: time.Minute,
 		AuthEnabled:     true,
 		JWTSecret:       "test-secret",
-		JWTExpiry:       time.Hour,
+		AccessTokenExpiry: 15 * time.Minute,
+		RefreshTokenExpiry: 24 * time.Hour,
 		AdminEmail:      "admin@voting.local",
 		AdminPassword:   "admin123",
+		BootstrapAdmin:  true,
 	}
 }
 
@@ -111,10 +113,10 @@ func adminToken(t *testing.T, router *gin.Engine) string {
 		t.Fatalf("login failed: %d %s", loginW.Code, loginW.Body.String())
 	}
 	var loginResp struct {
-		Token string `json:"token"`
+		AccessToken string `json:"access_token"`
 	}
 	if err := json.Unmarshal(loginW.Body.Bytes(), &loginResp); err != nil {
 		t.Fatalf("parse login: %v", err)
 	}
-	return loginResp.Token
+	return loginResp.AccessToken
 }

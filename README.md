@@ -61,7 +61,8 @@ Legacy routes (without prefix) are still supported for compatibility.
 - `GET /voters`
 - `POST /voters`
 - `POST /vote`
-- `POST /auth/login` (get admin JWT token)
+- `POST /auth/login` (get access + refresh tokens)
+- `POST /auth/refresh` (rotate refresh token and issue new access token)
 - `GET /healthz` (app process health)
 - `GET /readyz` (app + database readiness)
 
@@ -103,7 +104,7 @@ Admin login (when `AUTH_ENABLED=true`):
 }
 ```
 
-Use returned token for protected endpoints:
+Use returned `access_token` for protected endpoints:
 
 `Authorization: Bearer <token>`
 
@@ -132,6 +133,8 @@ $env:AUTH_ENABLED="true"
 $env:ADMIN_EMAIL="admin@voting.local"
 $env:ADMIN_PASSWORD="admin123"
 $env:JWT_SECRET="change-me-in-production"
+$env:ACCESS_TOKEN_EXPIRY_MINUTES="15"
+$env:REFRESH_TOKEN_EXPIRY_HOURS="168"
 ```
 
 2. Run app (option A — manual):
@@ -189,7 +192,7 @@ $login = Invoke-RestMethod -Method POST -Uri http://localhost:8080/auth/login `
 
 # Create candidate (admin)
 Invoke-RestMethod -Method POST -Uri http://localhost:8080/candidates `
-  -Headers @{ Authorization = "Bearer $($login.token)" } `
+  -Headers @{ Authorization = "Bearer $($login.access_token)" } `
   -ContentType application/json `
   -Body '{"name":"Alice","country":"Indonesia"}'
 ```

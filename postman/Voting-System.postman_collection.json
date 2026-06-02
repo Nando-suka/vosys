@@ -7,6 +7,7 @@
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:8080" },
     { "key": "adminToken", "value": "" },
+    { "key": "refreshToken", "value": "" },
     { "key": "candidateId", "value": "1" },
     { "key": "voterId", "value": "1" }
   ],
@@ -16,17 +17,11 @@
       "item": [
         {
           "name": "Healthz",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/healthz"
-          }
+          "request": { "method": "GET", "url": "{{baseUrl}}/healthz" }
         },
         {
           "name": "Readyz",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/readyz"
-          }
+          "request": { "method": "GET", "url": "{{baseUrl}}/readyz" }
         }
       ]
     },
@@ -42,7 +37,8 @@
                 "exec": [
                   "if (pm.response.code === 200) {",
                   "  const json = pm.response.json();",
-                  "  pm.collectionVariables.set('adminToken', json.token);",
+                  "  pm.collectionVariables.set('adminToken', json.access_token);",
+                  "  pm.collectionVariables.set('refreshToken', json.refresh_token);",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -57,6 +53,33 @@
               "raw": "{\n  \"email\": \"admin@voting.local\",\n  \"password\": \"admin123\"\n}"
             },
             "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Refresh Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('adminToken', json.access_token);",
+                  "  pm.collectionVariables.set('refreshToken', json.refresh_token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/refresh"
           }
         }
       ]
