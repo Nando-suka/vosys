@@ -21,6 +21,8 @@ func RespondError(c *gin.Context, err error) {
 			c.JSON(http.StatusConflict, gin.H{"error": appErr.Message, "code": appErr.Code})
 		case errpkg.Is(err, errpkg.ErrInvalidInput):
 			c.JSON(http.StatusBadRequest, gin.H{"error": appErr.Message, "code": appErr.Code})
+		case errpkg.Is(err, errpkg.ErrAlreadyExists):
+			c.JSON(http.StatusConflict, gin.H{"error": appErr.Message, "code": appErr.Code})
 		case errpkg.Is(err, errpkg.ErrUnauthorized):
 			c.JSON(http.StatusUnauthorized, gin.H{"error": appErr.Message, "code": appErr.Code})
 		default:

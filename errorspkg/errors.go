@@ -59,6 +59,10 @@ func ErrUnauthorizedError() *AppError {
 	return NewAppError("UNAUTHORIZED", "authentication required", ErrUnauthorized)
 }
 
+func ErrAlreadyExistsError(msg string) *AppError {
+	return NewAppError("ALREADY_EXISTS", msg, ErrAlreadyExists)
+}
+
 func Is(err, target error) bool {
 	return errors.Is(err, target)
 }

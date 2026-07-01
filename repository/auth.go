@@ -23,8 +23,20 @@ func (r *AuthRepository) FindAdminByEmail(email string) (*models.Admin, error) {
 	return &admin, nil
 }
 
+func (r *AuthRepository) FindAdminByID(id uint) (*models.Admin, error) {
+	var admin models.Admin
+	if err := r.db.First(&admin, id).Error; err != nil {
+		return nil, err
+	}
+	return &admin, nil
+}
+
 func (r *AuthRepository) CreateAdmin(admin *models.Admin) error {
 	return r.db.Create(admin).Error
+}
+
+func (r *AuthRepository) UpdateAdminPassword(adminID uint, passwordHash string) error {
+	return r.db.Model(&models.Admin{}).Where("id = ?", adminID).Update("password_hash", passwordHash).Error
 }
 
 func (r *AuthRepository) UpsertRefreshToken(token *models.RefreshToken) error {

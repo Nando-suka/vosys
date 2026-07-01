@@ -88,6 +88,69 @@ func (s *AuthService) Login(email, password, userAgent, ip string) (*AuthTokens,
 	return s.issueTokens(admin, userAgent, ip)
 }
 
+func (s *AuthService) RegisterAdmin(name, email, password string) (*models.Admin, error) {
+	name = strings.TrimSpace(name)
+	email = strings.ToLower(strings.TrimSpace(email))
+	password = strings.TrimSpace(password)
+
+	if name == "" || email == "" || len(password) < 8 {
+		return nil, errpkg.ErrInvalidInputError("name, email, and password (min 8 chars) are required")
+	}
+
+	if _, err := s.repo.FindAdminByEmail(email); err == nil {
+		return nil, errpkg.ErrAlreadyExistsError("admin email already registered")
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+
+	admin := &models.Admin{
+		Name:         name,
+		Email:        email,
+		PasswordHash: string(hash),
+		Role:         s.authMW.AdminRole,
+		Active:       true,
+	}
+	if err := s.repo.CreateAdmin(admin); err != nil {
+		return nil, errpkg.ErrAlreadyExistsError("admin email already registered")
+	}
+	return admin, nil
+}
+
+func (s *AuthService) ChangePassword(adminID uint, currentPassword, newPassword string) error {
+	currentPassword = strings.TrimSpace(currentPassword)
+	newPassword = strings.TrimSpace(newPassword)
+
+	if len(newPassword) < 8 {
+		return errpkg.ErrInvalidInputError("new password must be at least 8 characters")
+	}
+
+	admin, err := s.repo.FindAdminByID(adminID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errpkg.ErrUnauthorizedError()
+		}
+		return err
+	}
+	if !admin.Active {
+		return errpkg.ErrUnauthorizedError()
+	}
+
+	if bcrypt.CompareHashAndPassword([]byte(admin.PasswordHash), []byte(currentPassword)) != nil {
+		return errpkg.ErrUnauthorizedError()
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return s.repo.UpdateAdminPassword(adminID, string(hash))
+}
+
 func (s *AuthService) Refresh(refreshToken, userAgent, ip string) (*AuthTokens, error) {
 	if strings.TrimSpace(refreshToken) == "" {
 		return nil, errpkg.ErrUnauthorizedError()

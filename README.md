@@ -46,23 +46,38 @@ voting-system/
 - **Middleware**: cross-cutting concerns (logging, rate limit, auth).
 - **errorspkg**: consistent API error format.
 
+## Role-Based API Policy
+
+Routes are grouped by responsibility under `/api/v1`:
+
+| Group | Path prefix | Who | Allowed actions |
+|-------|-------------|-----|-----------------|
+| **Public** | `/api/v1/public` | Anyone | List candidates, ranking, list voters, register voter, cast vote |
+| **Admin** | `/api/v1/admin` | Admin JWT | Create/delete candidates, register admin, change own password |
+| **Auth** | `/api/v1/auth` | Anyone | Login, refresh tokens |
+
+Rules enforced:
+- **Admin**: `POST/DELETE /api/v1/admin/candidates`, `POST /api/v1/admin/admins`, `PUT /api/v1/admin/password`
+- **Voter**: one vote per voter (enforced in service/DB transaction on `POST /api/v1/public/vote`)
+- **Public**: read-only candidate data + voter registration without token
+
+Legacy routes (without `/public` or `/admin`) remain for the demo web UI.
+
 ## API Endpoints
 
 Versioned routes are available under `/api/v1/*`.
 Legacy routes (without prefix) are still supported for compatibility.
 
 - `GET /` -> demo page
-- `GET /api/v1/candidates`
-- `GET /candidates`
-- `GET /candidates/:id`
-- `GET /candidates/ranking`
-- `POST /candidates`
-- `DELETE /candidates/:id`
-- `GET /voters`
-- `POST /voters`
-- `POST /vote`
-- `POST /auth/login` (get access + refresh tokens)
-- `POST /auth/refresh` (rotate refresh token and issue new access token)
+- `GET /api/v1/public/candidates`
+- `GET /api/v1/public/candidates/ranking`
+- `POST /api/v1/public/vote`
+- `POST /api/v1/admin/candidates` (admin)
+- `DELETE /api/v1/admin/candidates/:id` (admin)
+- `POST /api/v1/admin/admins` (admin — register new admin)
+- `PUT /api/v1/admin/password` (admin — change own password)
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/refresh`
 - `GET /healthz` (app process health)
 - `GET /readyz` (app + database readiness)
 
@@ -109,8 +124,29 @@ Use returned `access_token` for protected endpoints:
 `Authorization: Bearer <token>`
 
 Protected when auth is enabled:
-- `POST /candidates`
-- `DELETE /candidates/:id`
+- `POST /api/v1/admin/candidates` (or legacy `POST /candidates`)
+- `DELETE /api/v1/admin/candidates/:id` (or legacy `DELETE /candidates/:id`)
+- `POST /api/v1/admin/admins`
+- `PUT /api/v1/admin/password`
+
+Register new admin (admin token required):
+
+```json
+{
+  "name": "Ops Admin",
+  "email": "ops@voting.local",
+  "password": "securepass123"
+}
+```
+
+Change password (admin token required):
+
+```json
+{
+  "current_password": "admin123",
+  "new_password": "newsecurepass123"
+}
+```
 
 ## Prerequisites
 

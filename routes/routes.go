@@ -69,13 +69,47 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 
 	r.StaticFile("/", "./web/index.html")
 
-	registerRoutes(r.Group("/api/v1"), h, authHandler, authMW, cfg)
-	registerRoutes(r.Group(""), h, authHandler, authMW, cfg)
+	api := r.Group("/api/v1")
+	registerAuthRoutes(api.Group("/auth"), authHandler)
+	registerPublicRoutes(api.Group("/public"), h)
+	registerAdminRoutes(api.Group("/admin"), h, authHandler, authMW, cfg)
+
+	// Backward-compatible routes for demo page and older clients.
+	registerLegacyRoutes(r.Group(""), h, authHandler, authMW, cfg)
 
 	return r
 }
 
-func registerRoutes(group *gin.RouterGroup, h *controllers.Handler, authHandler *controllers.AuthHandler, authMW *middleware.AuthMiddleware, cfg *config.Config) {
+// registerAuthRoutes — login and refresh (no prior token required).
+func registerAuthRoutes(group *gin.RouterGroup, authHandler *controllers.AuthHandler) {
+	group.POST("/login", authHandler.Login)
+	group.POST("/refresh", authHandler.Refresh)
+}
+
+// registerPublicRoutes — open read + voter actions (one vote enforced in service).
+func registerPublicRoutes(group *gin.RouterGroup, h *controllers.Handler) {
+	group.GET("/candidates", h.GetCandidates)
+	group.GET("/candidates/ranking", h.GetCandidateRanking)
+	group.GET("/candidates/:id", h.GetCandidateByID)
+
+	group.GET("/voters", h.GetVoters)
+	group.POST("/voters", h.CreateVoter)
+	group.POST("/vote", h.Vote)
+}
+
+// registerAdminRoutes — admin-only: candidate management + admin account management.
+func registerAdminRoutes(group *gin.RouterGroup, h *controllers.Handler, authHandler *controllers.AuthHandler, authMW *middleware.AuthMiddleware, cfg *config.Config) {
+	if cfg.AuthEnabled {
+		group.Use(authMW.RequireAuth(), authMW.RequireRole(authMW.AdminRole))
+	}
+
+	group.POST("/candidates", h.CreateCandidate)
+	group.DELETE("/candidates/:id", h.DeleteCandidate)
+	group.POST("/admins", authHandler.RegisterAdmin)
+	group.PUT("/password", authHandler.ChangePassword)
+}
+
+func registerLegacyRoutes(group *gin.RouterGroup, h *controllers.Handler, authHandler *controllers.AuthHandler, authMW *middleware.AuthMiddleware, cfg *config.Config) {
 	group.POST("/auth/login", authHandler.Login)
 	group.POST("/auth/refresh", authHandler.Refresh)
 

@@ -120,3 +120,54 @@ func adminToken(t *testing.T, router *gin.Engine) string {
 	}
 	return loginResp.AccessToken
 }
+
+func TestAdminCanRegisterAnotherAdmin(t *testing.T) {
+	_, router := setupTestRouter(t, authTestConfig())
+	token := adminToken(t, router)
+
+	body, _ := json.Marshal(map[string]string{
+		"name":     "Second Admin",
+		"email":    "admin2@voting.local",
+		"password": "admin12345",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/admins", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d, body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestAdminCanChangePassword(t *testing.T) {
+	_, router := setupTestRouter(t, authTestConfig())
+	token := adminToken(t, router)
+
+	body, _ := json.Marshal(map[string]string{
+		"current_password": "admin123",
+		"new_password":     "newadmin123",
+	})
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/password", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestPublicRoutesAccessibleWithoutToken(t *testing.T) {
+	_, router := setupTestRouter(t, authTestConfig())
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/public/candidates", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", w.Code, w.Body.String())
+	}
+}
