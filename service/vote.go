@@ -1,22 +1,42 @@
 package service
 
 import (
+	"context"
 	"errors"
 
 	errpkg "voting-system/errorspkg"
-	"voting-system/repository"
 )
 
 type VoteService struct {
-	repo *repository.VoteRepository
+	repo VoteStore
 }
 
-func NewVoteService(repo *repository.VoteRepository) *VoteService {
+func NewVoteService(repo VoteStore) *VoteService {
 	return &VoteService{repo: repo}
 }
 
-func (s *VoteService) Cast(voterID, candidateID uint) error {
-	err := s.repo.CastVote(voterID, candidateID)
+// Cast applies the ballot invariant in one transaction: the voter must exist,
+// must not have voted yet, the candidate must exist, and the candidate's
+// counter is incremented exactly once. The store supplies the transaction and
+// the atomic primitives; the invariant lives here so it is testable without a
+// database.
+func (s *VoteService) Cast(ctx context.Context, voterID, candidateID uint) error {
+	err := s.repo.InTx(ctx, func(tx VoteTx) error {
+		voter, err := tx.GetVoter(ctx, voterID)
+		if err != nil {
+			return err
+		}
+		if voter.Voted {
+			return errpkg.ErrAlreadyVoted
+		}
+		if _, err := tx.GetCandidate(ctx, candidateID); err != nil {
+			return err
+		}
+		if err := tx.MarkVoted(ctx, voterID, candidateID); err != nil {
+			return err
+		}
+		return tx.IncrementVotes(ctx, candidateID)
+	})
 	if err == nil {
 		return nil
 	}

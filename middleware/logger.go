@@ -8,24 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-type LoggerConfig struct {
-	Output    string
-	MaxSize   int
-	MaxBackups int
-	MaxAge     int
-	Compress  bool
-}
-
-func NewLoggerConfig() *LoggerConfig {
-	return &LoggerConfig{
-		Output:    "logs/app.log",
-		MaxSize:  100,
-		MaxBackups: 30,
-		MaxAge:    90,
-		Compress:  true,
-	}
-}
-
 func Logger() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()

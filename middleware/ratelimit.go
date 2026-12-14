@@ -81,7 +81,7 @@ func (rl *RateLimiter) Middleware() gin.HandlerFunc {
 		key := c.ClientIP()
 
 		if !rl.Allow(key) {
-			c.JSON(http.StatusTooManyRequests, gin.H{"error": "Too many requests. Please try again later."})
+			RespondErrorCode(c, http.StatusTooManyRequests, "RATE_LIMITED", "too many requests, please try again later")
 			c.Abort()
 			return
 		}

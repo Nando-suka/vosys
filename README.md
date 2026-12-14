@@ -31,6 +31,7 @@ voting-system/
   controllers/     # HTTP handlers (thin)
   middleware/      # logger, rate limit, auth, error mapping
   errorspkg/       # domain errors
+  token/           # JWT issue/parse (used by auth service + middleware)
   routes/          # route wiring + middleware stack
   web/             # demo UI
   postman/         # Postman collection for API testing
@@ -45,6 +46,39 @@ voting-system/
 - **Controller**: translates HTTP request/response only.
 - **Middleware**: cross-cutting concerns (logging, rate limit, auth).
 - **errorspkg**: consistent API error format.
+
+## Unified API Response Schema
+
+Every JSON endpoint uses one envelope so frontend and Postman stay consistent.
+
+**Success**
+
+```json
+{
+  "data": {},
+  "meta": {
+    "message": "candidates retrieved",
+    "count": 2,
+    "request_id": "uuid"
+  }
+}
+```
+
+- `data` holds the payload (object, array, or `null`).
+- `meta.message` is a short human-readable status.
+- `meta.count` is present for list endpoints.
+- `meta.request_id` matches the request logger ID when available.
+
+**Error**
+
+```json
+{
+  "code": "UNAUTHORIZED",
+  "message": "authentication required"
+}
+```
+
+Common codes: `INVALID_INPUT`, `NOT_FOUND`, `ALREADY_VOTED`, `ALREADY_EXISTS`, `UNAUTHORIZED`, `FORBIDDEN`, `RATE_LIMITED`, `NOT_READY`, `INTERNAL_SERVER_ERROR`.
 
 ## Role-Based API Policy
 
@@ -222,13 +256,13 @@ PowerShell quick test (without Postman):
 
 ```powershell
 # Login
-$login = Invoke-RestMethod -Method POST -Uri http://localhost:8080/auth/login `
+$login = Invoke-RestMethod -Method POST -Uri http://localhost:8080/api/v1/auth/login `
   -ContentType application/json `
   -Body '{"email":"admin@voting.local","password":"admin123"}'
 
 # Create candidate (admin)
-Invoke-RestMethod -Method POST -Uri http://localhost:8080/candidates `
-  -Headers @{ Authorization = "Bearer $($login.access_token)" } `
+Invoke-RestMethod -Method POST -Uri http://localhost:8080/api/v1/admin/candidates `
+  -Headers @{ Authorization = "Bearer $($login.data.access_token)" } `
   -ContentType application/json `
   -Body '{"name":"Alice","country":"Indonesia"}'
 ```
@@ -304,8 +338,8 @@ go run .
 ```
 
 4. Validate in order:
-   - `GET /healthz` should return `ok`
-   - `GET /readyz` should return `ready`
+   - `GET /healthz` should return JSON with `data.status` = `ok`
+   - `GET /readyz` should return JSON with `data.status` = `ready`
    - open `http://localhost:8080` for web demo
 
 ### Docker Compose (recommended)
@@ -336,7 +370,7 @@ docker compose logs -f app
 
 ### Troubleshooting Quick List
 
-- Error `DB_DSN tidak boleh kosong`
+- Error `DB_DSN is required`
   - You forgot to set `DB_DSN` in the current terminal.
 - `readyz` fails but `healthz` is ok
   - App is alive, but cannot reach MySQL. Check DSN host/port/user/password/database.
@@ -345,18 +379,24 @@ docker compose logs -f app
 - Docker app restarts repeatedly
   - Run `docker compose logs -f app` and `docker compose logs -f mysql` to inspect startup failures.
 
-## Run Tests (MySQL Integration)
+## Run Tests
 
-Use a separate database for tests, for example `dbvoting_test`.
+Unit tests (no MySQL) run with:
+
+```powershell
+go test ./... -count=1
+```
+
+MySQL integration tests are behind the `integration` build tag. Use a separate database, for example `dbvoting_test`.
 
 Windows PowerShell:
 
 ```powershell
 $env:TEST_DB_DSN="root:@tcp(127.0.0.1:3306)/dbvoting_test?charset=utf8mb4&parseTime=True&loc=Local"
-go test ./... -v
+go test -tags=integration ./... -v
 ```
 
-If `TEST_DB_DSN` is not set, integration tests will be skipped.
+If `TEST_DB_DSN` is not set, integration tests skip even when the tag is enabled.
 
 ## Push This Project to GitHub
 

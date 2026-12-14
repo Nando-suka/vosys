@@ -6,10 +6,10 @@ import (
 	"errors"
 	"strings"
 	"time"
+
 	errpkg "voting-system/errorspkg"
-	"voting-system/middleware"
 	"voting-system/models"
-	"voting-system/repository"
+	"voting-system/token"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -17,23 +17,24 @@ import (
 )
 
 type AuthTokens struct {
-	AccessToken           string
-	AccessTokenExpiresIn  int
-	RefreshToken          string
-	RefreshTokenExpiresIn int
-	Role                  string
+	AccessToken           string `json:"access_token"`
+	AccessTokenExpiresIn  int    `json:"access_token_expires_in"`
+	RefreshToken          string `json:"refresh_token"`
+	RefreshTokenExpiresIn int    `json:"refresh_token_expires_in"`
+	TokenType             string `json:"token_type"`
+	Role                  string `json:"role"`
 }
 
 type AuthService struct {
-	repo               *repository.AuthRepository
-	authMW             *middleware.AuthMiddleware
+	repo               AuthStore
+	issuer             TokenIssuer
 	refreshTokenExpiry time.Duration
 }
 
-func NewAuthService(repo *repository.AuthRepository, authMW *middleware.AuthMiddleware, refreshTokenExpiry time.Duration) *AuthService {
+func NewAuthService(repo AuthStore, issuer TokenIssuer, refreshTokenExpiry time.Duration) *AuthService {
 	return &AuthService{
 		repo:               repo,
-		authMW:             authMW,
+		issuer:             issuer,
 		refreshTokenExpiry: refreshTokenExpiry,
 	}
 }
@@ -62,7 +63,7 @@ func (s *AuthService) EnsureBootstrapAdmin(email, password string) error {
 		Email:        email,
 		PasswordHash: string(hash),
 		Name:         "System Admin",
-		Role:         s.authMW.AdminRole,
+		Role:         token.RoleAdmin,
 		Active:       true,
 	}
 	return s.repo.CreateAdmin(admin)
@@ -88,7 +89,7 @@ func (s *AuthService) Login(email, password, userAgent, ip string) (*AuthTokens,
 	return s.issueTokens(admin, userAgent, ip)
 }
 
-func (s *AuthService) RegisterAdmin(name, email, password string) (*models.Admin, error) {
+func (s *AuthService) RegisterAdmin(name, email, password string) (*AdminPublic, error) {
 	name = strings.TrimSpace(name)
 	email = strings.ToLower(strings.TrimSpace(email))
 	password = strings.TrimSpace(password)
@@ -112,13 +113,14 @@ func (s *AuthService) RegisterAdmin(name, email, password string) (*models.Admin
 		Name:         name,
 		Email:        email,
 		PasswordHash: string(hash),
-		Role:         s.authMW.AdminRole,
+		Role:         token.RoleAdmin,
 		Active:       true,
 	}
 	if err := s.repo.CreateAdmin(admin); err != nil {
 		return nil, errpkg.ErrAlreadyExistsError("admin email already registered")
 	}
-	return admin, nil
+	public := ToAdminPublic(admin)
+	return &public, nil
 }
 
 func (s *AuthService) ChangePassword(adminID uint, currentPassword, newPassword string) error {
@@ -177,7 +179,7 @@ func (s *AuthService) Refresh(refreshToken, userAgent, ip string) (*AuthTokens, 
 }
 
 func (s *AuthService) issueTokens(admin *models.Admin, userAgent, ip string) (*AuthTokens, error) {
-	accessToken, err := s.authMW.GenerateAccessToken(admin.ID, admin.Email, admin.Role)
+	accessToken, err := s.issuer.GenerateAccessToken(admin.ID, admin.Email, admin.Role)
 	if err != nil {
 		return nil, err
 	}
@@ -197,14 +199,15 @@ func (s *AuthService) issueTokens(admin *models.Admin, userAgent, ip string) (*A
 
 	return &AuthTokens{
 		AccessToken:           accessToken,
-		AccessTokenExpiresIn:  int(s.authMW.AccessTokenExpiry.Seconds()),
+		AccessTokenExpiresIn:  int(s.issuer.AccessTokenTTL().Seconds()),
 		RefreshToken:          rawRefresh,
 		RefreshTokenExpiresIn: int(s.refreshTokenExpiry.Seconds()),
+		TokenType:             "Bearer",
 		Role:                  admin.Role,
 	}, nil
 }
 
-func hashToken(token string) string {
-	sum := sha256.Sum256([]byte(token))
+func hashToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
 }

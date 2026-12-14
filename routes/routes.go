@@ -10,6 +10,7 @@ import (
 	"voting-system/middleware"
 	"voting-system/repository"
 	"voting-system/service"
+	"voting-system/token"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -37,8 +38,9 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 		service.NewVoteService(voteRepo),
 	)
 
-	authMW := middleware.NewAuthMiddleware(cfg.JWTSecret, cfg.AccessTokenExpiry)
-	authService := service.NewAuthService(authRepo, authMW, cfg.RefreshTokenExpiry)
+	issuer := token.NewIssuer(cfg.JWTSecret, cfg.AccessTokenExpiry)
+	authMW := middleware.NewAuthMiddleware(issuer)
+	authService := service.NewAuthService(authRepo, issuer, cfg.RefreshTokenExpiry)
 	if cfg.BootstrapAdmin {
 		if err := authService.EnsureBootstrapAdmin(cfg.AdminEmail, cfg.AdminPassword); err != nil {
 			log.Fatalf("failed to bootstrap admin user: %v", err)
@@ -47,12 +49,12 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	authHandler := controllers.NewAuthHandler(authService)
 
 	r.GET("/healthz", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+		middleware.RespondOK(c, gin.H{"status": "ok"}, "healthy")
 	})
 	r.GET("/readyz", func(c *gin.Context) {
 		sqlDB, err := db.DB()
 		if err != nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready", "error": "db_unavailable"})
+			middleware.RespondErrorCode(c, http.StatusServiceUnavailable, "NOT_READY", "db_unavailable")
 			return
 		}
 
@@ -60,11 +62,11 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 		defer cancel()
 
 		if err := sqlDB.PingContext(ctx); err != nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready", "error": "db_ping_failed"})
+			middleware.RespondErrorCode(c, http.StatusServiceUnavailable, "NOT_READY", "db_ping_failed")
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{"status": "ready"})
+		middleware.RespondOK(c, gin.H{"status": "ready"}, "ready")
 	})
 
 	r.StaticFile("/", "./web/index.html")

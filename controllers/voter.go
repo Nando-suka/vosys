@@ -1,8 +1,6 @@
 package controllers
 
 import (
-	"net/http"
-
 	"voting-system/middleware"
 
 	"github.com/gin-gonic/gin"
@@ -24,13 +22,13 @@ func (h *Handler) GetVoters(c *gin.Context) {
 		middleware.RespondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, voters)
+	middleware.RespondList(c, voters, len(voters), "voters retrieved")
 }
 
 func (h *Handler) CreateVoter(c *gin.Context) {
 	var req CreateVoterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+		middleware.RespondErrorCode(c, 400, "INVALID_INPUT", "invalid request payload")
 		return
 	}
 
@@ -40,20 +38,20 @@ func (h *Handler) CreateVoter(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"message": "voter created", "voter": voter})
+	middleware.RespondCreated(c, voter, "voter created")
 }
 
 func (h *Handler) Vote(c *gin.Context) {
 	var req VoteRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+		middleware.RespondErrorCode(c, 400, "INVALID_INPUT", "invalid request payload")
 		return
 	}
 
-	if err := h.Votes.Cast(req.VoterID, req.CandidateID); err != nil {
+	if err := h.Votes.Cast(c.Request.Context(), req.VoterID, req.CandidateID); err != nil {
 		middleware.RespondError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "vote recorded successfully"})
+	middleware.RespondOK(c, nil, "vote recorded successfully")
 }

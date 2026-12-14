@@ -1,3 +1,5 @@
+//go:build integration
+
 package main
 
 import (
@@ -17,16 +19,16 @@ import (
 
 func authTestConfig() *config.Config {
 	return &config.Config{
-		GinMode:         gin.TestMode,
-		RateLimit:       1000,
-		RateLimitWindow: time.Minute,
-		AuthEnabled:     true,
-		JWTSecret:       "test-secret",
-		AccessTokenExpiry: 15 * time.Minute,
+		GinMode:            gin.TestMode,
+		RateLimit:          1000,
+		RateLimitWindow:    time.Minute,
+		AuthEnabled:        true,
+		JWTSecret:          "test-secret",
+		AccessTokenExpiry:  15 * time.Minute,
 		RefreshTokenExpiry: 24 * time.Hour,
-		AdminEmail:      "admin@voting.local",
-		AdminPassword:   "admin123",
-		BootstrapAdmin:  true,
+		AdminEmail:         "admin@voting.local",
+		AdminPassword:      "admin123",
+		BootstrapAdmin:     true,
 	}
 }
 
@@ -41,6 +43,15 @@ func TestCreateCandidateRequiresAdminToken(t *testing.T) {
 
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d, body=%s", w.Code, w.Body.String())
+	}
+	var errBody struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &errBody); err != nil {
+		t.Fatalf("parse unauthorized body: %v", err)
+	}
+	if errBody.Code != "UNAUTHORIZED" {
+		t.Fatalf("expected code UNAUTHORIZED, got %q, body=%s", errBody.Code, w.Body.String())
 	}
 }
 
@@ -76,16 +87,16 @@ func TestAdminCanDeleteCandidate(t *testing.T) {
 	}
 
 	var created struct {
-		Candidate models.Candidate `json:"candidate"`
+		Data models.Candidate `json:"data"`
 	}
 	if err := json.Unmarshal(createW.Body.Bytes(), &created); err != nil {
 		t.Fatalf("parse create response: %v", err)
 	}
-	if created.Candidate.ID == 0 {
+	if created.Data.ID == 0 {
 		t.Fatal("expected candidate id in create response")
 	}
 
-	delReq := httptest.NewRequest(http.MethodDelete, "/candidates/"+strconv.FormatUint(uint64(created.Candidate.ID), 10), nil)
+	delReq := httptest.NewRequest(http.MethodDelete, "/candidates/"+strconv.FormatUint(uint64(created.Data.ID), 10), nil)
 	delReq.Header.Set("Authorization", "Bearer "+token)
 	delW := httptest.NewRecorder()
 	router.ServeHTTP(delW, delReq)
@@ -94,7 +105,7 @@ func TestAdminCanDeleteCandidate(t *testing.T) {
 	}
 
 	var found models.Candidate
-	if err := db.First(&found, created.Candidate.ID).Error; err != gorm.ErrRecordNotFound {
+	if err := db.First(&found, created.Data.ID).Error; err != gorm.ErrRecordNotFound {
 		t.Fatalf("expected candidate to be deleted, got err=%v", err)
 	}
 }
@@ -113,12 +124,14 @@ func adminToken(t *testing.T, router *gin.Engine) string {
 		t.Fatalf("login failed: %d %s", loginW.Code, loginW.Body.String())
 	}
 	var loginResp struct {
-		AccessToken string `json:"access_token"`
+		Data struct {
+			AccessToken string `json:"access_token"`
+		} `json:"data"`
 	}
 	if err := json.Unmarshal(loginW.Body.Bytes(), &loginResp); err != nil {
 		t.Fatalf("parse login: %v", err)
 	}
-	return loginResp.AccessToken
+	return loginResp.Data.AccessToken
 }
 
 func TestAdminCanRegisterAnotherAdmin(t *testing.T) {

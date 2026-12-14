@@ -6,12 +6,13 @@ import (
 )
 
 var (
-	ErrNotFound          = errors.New("not_found")
-	ErrAlreadyExists     = errors.New("already_exists")
-	ErrAlreadyVoted      = errors.New("already_voted")
-	ErrInvalidInput      = errors.New("invalid_input")
-	ErrUnauthorized      = errors.New("unauthorized")
-	ErrInternalServer   = errors.New("internal_server_error")
+	ErrNotFound       = errors.New("not_found")
+	ErrAlreadyExists  = errors.New("already_exists")
+	ErrAlreadyVoted   = errors.New("already_voted")
+	ErrInvalidInput   = errors.New("invalid_input")
+	ErrUnauthorized   = errors.New("unauthorized")
+	ErrForbidden      = errors.New("forbidden")
+	ErrInternalServer = errors.New("internal_server_error")
 )
 
 type AppError struct {
@@ -57,6 +58,10 @@ func ErrInvalidInputError(msg string) *AppError {
 
 func ErrUnauthorizedError() *AppError {
 	return NewAppError("UNAUTHORIZED", "authentication required", ErrUnauthorized)
+}
+
+func ErrForbiddenError(msg string) *AppError {
+	return NewAppError("FORBIDDEN", msg, ErrForbidden)
 }
 
 func ErrAlreadyExistsError(msg string) *AppError {

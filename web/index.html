@@ -117,17 +117,24 @@
         let data = text;
         try { data = JSON.parse(text); } catch (_) {}
         print({ status: res.status, data });
-        return { res, data };
+        return { res, data, payload: unwrap(data) };
+      }
+
+      function unwrap(body) {
+        if (body && typeof body === "object" && Object.prototype.hasOwnProperty.call(body, "data")) {
+          return body.data;
+        }
+        return body;
       }
 
       async function adminLogin() {
-        const { res, data } = await request("/auth/login", "POST", {
+        const { res, payload } = await request("/auth/login", "POST", {
           email: document.getElementById("adminEmail").value,
           password: document.getElementById("adminPassword").value,
         });
-        if (res.ok && data.access_token) {
-          adminToken = data.access_token;
-          refreshToken = data.refresh_token || "";
+        if (res.ok && payload && payload.access_token) {
+          adminToken = payload.access_token;
+          refreshToken = payload.refresh_token || "";
           localStorage.setItem("admin_token", adminToken);
           if (refreshToken) localStorage.setItem("refresh_token", refreshToken);
           updateAuthStatus();
@@ -186,13 +193,13 @@
       }
 
       async function loadCandidates() {
-        const { res, data } = await request("/candidates", "GET");
-        if (res.ok && Array.isArray(data)) renderCandidates(data);
+        const { res, payload } = await request("/candidates", "GET");
+        if (res.ok && Array.isArray(payload)) renderCandidates(payload);
       }
 
       async function loadRanking() {
-        const { res, data } = await request("/candidates/ranking", "GET");
-        if (res.ok && Array.isArray(data)) renderCandidates(data);
+        const { res, payload } = await request("/candidates/ranking", "GET");
+        if (res.ok && Array.isArray(payload)) renderCandidates(payload);
       }
 
       function createVoter() {

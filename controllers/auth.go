@@ -1,7 +1,6 @@
 package controllers
 
 import (
-	"net/http"
 	errpkg "voting-system/errorspkg"
 	"voting-system/middleware"
 	"voting-system/service"
@@ -42,7 +41,7 @@ type ChangePasswordRequest struct {
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+		middleware.RespondErrorCode(c, 400, "INVALID_INPUT", "invalid request payload")
 		return
 	}
 
@@ -52,20 +51,13 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"access_token":             tokens.AccessToken,
-		"access_token_expires_in":  tokens.AccessTokenExpiresIn,
-		"refresh_token":            tokens.RefreshToken,
-		"refresh_token_expires_in": tokens.RefreshTokenExpiresIn,
-		"token_type":               "Bearer",
-		"role":                     tokens.Role,
-	})
+	middleware.RespondOK(c, tokens, "login successful")
 }
 
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	var req RefreshRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+		middleware.RespondErrorCode(c, 400, "INVALID_INPUT", "invalid request payload")
 		return
 	}
 
@@ -75,20 +67,13 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"access_token":             tokens.AccessToken,
-		"access_token_expires_in":  tokens.AccessTokenExpiresIn,
-		"refresh_token":            tokens.RefreshToken,
-		"refresh_token_expires_in": tokens.RefreshTokenExpiresIn,
-		"token_type":               "Bearer",
-		"role":                     tokens.Role,
-	})
+	middleware.RespondOK(c, tokens, "token refreshed")
 }
 
 func (h *AuthHandler) RegisterAdmin(c *gin.Context) {
 	var req RegisterAdminRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+		middleware.RespondErrorCode(c, 400, "INVALID_INPUT", "invalid request payload")
 		return
 	}
 
@@ -98,16 +83,13 @@ func (h *AuthHandler) RegisterAdmin(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{
-		"message": "admin registered",
-		"admin":   admin,
-	})
+	middleware.RespondCreated(c, admin, "admin registered")
 }
 
 func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	var req ChangePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+		middleware.RespondErrorCode(c, 400, "INVALID_INPUT", "invalid request payload")
 		return
 	}
 
@@ -122,5 +104,5 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "password updated successfully"})
+	middleware.RespondOK(c, nil, "password updated successfully")
 }

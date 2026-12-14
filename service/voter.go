@@ -6,14 +6,13 @@ import (
 
 	errpkg "voting-system/errorspkg"
 	"voting-system/models"
-	"voting-system/repository"
 )
 
 type VoterService struct {
-	repo *repository.VoterRepository
+	repo VoterStore
 }
 
-func NewVoterService(repo *repository.VoterRepository) *VoterService {
+func NewVoterService(repo VoterStore) *VoterService {
 	return &VoterService{repo: repo}
 }
 

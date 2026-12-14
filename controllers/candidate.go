@@ -1,10 +1,7 @@
 package controllers
 
 import (
-	"net/http"
 	"strconv"
-	"strings"
-	"unicode/utf8"
 
 	"voting-system/middleware"
 
@@ -22,13 +19,13 @@ func (h *Handler) GetCandidates(c *gin.Context) {
 		middleware.RespondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, candidates)
+	middleware.RespondList(c, candidates, len(candidates), "candidates retrieved")
 }
 
 func (h *Handler) GetCandidateByID(c *gin.Context) {
 	id, err := parseID(c.Param("id"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid candidate id"})
+		middleware.RespondErrorCode(c, 400, "INVALID_INPUT", "invalid candidate id")
 		return
 	}
 
@@ -37,7 +34,7 @@ func (h *Handler) GetCandidateByID(c *gin.Context) {
 		middleware.RespondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, candidate)
+	middleware.RespondOK(c, candidate, "candidate retrieved")
 }
 
 func (h *Handler) GetCandidateRanking(c *gin.Context) {
@@ -46,20 +43,13 @@ func (h *Handler) GetCandidateRanking(c *gin.Context) {
 		middleware.RespondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, candidates)
+	middleware.RespondList(c, candidates, len(candidates), "ranking retrieved")
 }
 
 func (h *Handler) CreateCandidate(c *gin.Context) {
 	var req CreateCandidateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
-		return
-	}
-
-	req.Name = strings.TrimSpace(req.Name)
-	req.Country = strings.TrimSpace(req.Country)
-	if utf8.RuneCountInString(req.Name) < 2 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "name must be at least 2 characters"})
+		middleware.RespondErrorCode(c, 400, "INVALID_INPUT", "invalid request payload")
 		return
 	}
 
@@ -69,13 +59,13 @@ func (h *Handler) CreateCandidate(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"message": "candidate created", "candidate": candidate})
+	middleware.RespondCreated(c, candidate, "candidate created")
 }
 
 func (h *Handler) DeleteCandidate(c *gin.Context) {
 	id, err := parseID(c.Param("id"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid candidate id"})
+		middleware.RespondErrorCode(c, 400, "INVALID_INPUT", "invalid candidate id")
 		return
 	}
 
@@ -84,7 +74,7 @@ func (h *Handler) DeleteCandidate(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "candidate deleted"})
+	middleware.RespondOK(c, nil, "candidate deleted")
 }
 
 func parseID(raw string) (uint, error) {
