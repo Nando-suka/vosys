@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	errpkg "voting-system/errorspkg"
+	"voting-system/models"
 )
 
 func TestCandidateServiceCreate(t *testing.T) {
@@ -54,5 +55,23 @@ func TestCandidateServiceDeleteNotFound(t *testing.T) {
 	err := NewCandidateService(newFakeCandidateStore()).Delete(99)
 	if !errpkg.Is(err, errpkg.ErrNotFound) {
 		t.Fatalf("expected not found, got %v", err)
+	}
+}
+
+func TestCandidateServiceDeleteWithVotesRejected(t *testing.T) {
+	t.Parallel()
+
+	store := newFakeCandidateStore()
+	if err := store.Create(&models.Candidate{Name: "Alice", Votes: 3}); err != nil {
+		t.Fatalf("seed candidate: %v", err)
+	}
+
+	err := NewCandidateService(store).Delete(1)
+
+	if !errpkg.Is(err, errpkg.ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
+	if _, err := store.FindByID(1); err != nil {
+		t.Fatalf("candidate should still exist: %v", err)
 	}
 }

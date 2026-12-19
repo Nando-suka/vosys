@@ -7,7 +7,6 @@ import (
 	errpkg "voting-system/errorspkg"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 )
 
 type Meta struct {
@@ -92,10 +91,7 @@ func RespondError(c *gin.Context, err error) {
 		return
 	}
 
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		RespondErrorCode(c, http.StatusNotFound, "NOT_FOUND", "resource not found")
-		return
-	}
-
+	// Repositories translate gorm errors into domain AppErrors. A raw gorm
+	// error reaching this point is a leak, so report it as a 500.
 	RespondErrorCode(c, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "internal server error")
 }

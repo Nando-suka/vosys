@@ -1,13 +1,12 @@
 package service
 
 import (
+	"errors"
 	"strings"
 	"unicode/utf8"
 
 	errpkg "voting-system/errorspkg"
 	"voting-system/models"
-
-	"gorm.io/gorm"
 )
 
 type CandidateService struct {
@@ -25,7 +24,7 @@ func (s *CandidateService) List() ([]models.Candidate, error) {
 func (s *CandidateService) GetByID(id uint) (*models.Candidate, error) {
 	candidate, err := s.repo.FindByID(id)
 	if err != nil {
-		if err == gorm.ErrRecordNotFound {
+		if errors.Is(err, errpkg.ErrNotFound) {
 			return nil, errpkg.ErrCandidateNotFound(id)
 		}
 		return nil, err
@@ -55,13 +54,18 @@ func (s *CandidateService) Create(name, country string) (*models.Candidate, erro
 	return candidate, nil
 }
 
+// Delete refuses to remove a candidate that already holds votes: the votes
+// would be lost and the voter rows would point at a missing candidate.
 func (s *CandidateService) Delete(id uint) error {
 	candidate, err := s.repo.FindByID(id)
 	if err != nil {
-		if err == gorm.ErrRecordNotFound {
+		if errors.Is(err, errpkg.ErrNotFound) {
 			return errpkg.ErrCandidateNotFound(id)
 		}
 		return err
+	}
+	if candidate.Votes > 0 {
+		return errpkg.ErrInvalidInputError("cannot delete a candidate that already has votes")
 	}
 	return s.repo.Delete(candidate)
 }

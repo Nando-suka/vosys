@@ -13,7 +13,6 @@ import (
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
 )
 
 type AuthTokens struct {
@@ -50,7 +49,7 @@ func (s *AuthService) EnsureBootstrapAdmin(email, password string) error {
 	if err == nil {
 		return nil
 	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
+	if !errors.Is(err, errpkg.ErrNotFound) {
 		return err
 	}
 
@@ -73,7 +72,7 @@ func (s *AuthService) Login(email, password, userAgent, ip string) (*AuthTokens,
 	email = strings.ToLower(strings.TrimSpace(email))
 	admin, err := s.repo.FindAdminByEmail(email)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, errpkg.ErrNotFound) {
 			return nil, errpkg.ErrUnauthorizedError()
 		}
 		return nil, err
@@ -100,7 +99,7 @@ func (s *AuthService) RegisterAdmin(name, email, password string) (*AdminPublic,
 
 	if _, err := s.repo.FindAdminByEmail(email); err == nil {
 		return nil, errpkg.ErrAlreadyExistsError("admin email already registered")
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+	} else if !errors.Is(err, errpkg.ErrNotFound) {
 		return nil, err
 	}
 
@@ -117,7 +116,9 @@ func (s *AuthService) RegisterAdmin(name, email, password string) (*AdminPublic,
 		Active:       true,
 	}
 	if err := s.repo.CreateAdmin(admin); err != nil {
-		return nil, errpkg.ErrAlreadyExistsError("admin email already registered")
+		// The repository reports duplicates as ALREADY_EXISTS; anything else is
+		// a real failure and must not be disguised as a conflict.
+		return nil, err
 	}
 	public := ToAdminPublic(admin)
 	return &public, nil
@@ -133,7 +134,7 @@ func (s *AuthService) ChangePassword(adminID uint, currentPassword, newPassword 
 
 	admin, err := s.repo.FindAdminByID(adminID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, errpkg.ErrNotFound) {
 			return errpkg.ErrUnauthorizedError()
 		}
 		return err
@@ -161,7 +162,7 @@ func (s *AuthService) Refresh(refreshToken, userAgent, ip string) (*AuthTokens, 
 	hash := hashToken(refreshToken)
 	stored, err := s.repo.FindRefreshTokenByHash(hash)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, errpkg.ErrNotFound) {
 			return nil, errpkg.ErrUnauthorizedError()
 		}
 		return nil, err
@@ -172,6 +173,10 @@ func (s *AuthService) Refresh(refreshToken, userAgent, ip string) (*AuthTokens, 
 
 	now := time.Now()
 	if err := s.repo.RevokeRefreshToken(stored.ID, now); err != nil {
+		// A revoked token (or a concurrent replay) must not mint new tokens.
+		if errors.Is(err, errpkg.ErrNotFound) {
+			return nil, errpkg.ErrUnauthorizedError()
+		}
 		return nil, err
 	}
 

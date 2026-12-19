@@ -48,6 +48,14 @@ func ErrVoterNotFound(id interface{}) *AppError {
 	return NewAppError("VOTER_NOT_FOUND", fmt.Sprintf("voter with id %v not found", id), ErrNotFound)
 }
 
+func ErrAdminNotFound(id interface{}) *AppError {
+	return NewAppError("ADMIN_NOT_FOUND", fmt.Sprintf("admin %v not found", id), ErrNotFound)
+}
+
+func ErrRefreshTokenNotFound(id interface{}) *AppError {
+	return NewAppError("REFRESH_TOKEN_NOT_FOUND", fmt.Sprintf("refresh token %v not found", id), ErrNotFound)
+}
+
 func ErrAlreadyVotedError() *AppError {
 	return NewAppError("ALREADY_VOTED", "voter has already voted", ErrAlreadyVoted)
 }

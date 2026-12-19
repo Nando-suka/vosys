@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"testing"
 
 	errpkg "voting-system/errorspkg"
@@ -20,7 +21,7 @@ func TestVoterServiceCreate(t *testing.T) {
 		{name: "trims and lowercases email", voterName: "  Budi  ", email: "  Budi@Example.COM  "},
 		{name: "name too short", voterName: "A", email: "a@example.com", wantErr: errpkg.ErrInvalidInput},
 		{name: "empty email", voterName: "Budi", email: "   ", wantErr: errpkg.ErrInvalidInput},
-		{name: "duplicate email", voterName: "Cici", email: "dup@example.com", seedEmail: "dup@example.com", wantErr: errpkg.ErrInvalidInput},
+		{name: "duplicate email", voterName: "Cici", email: "dup@example.com", seedEmail: "dup@example.com", wantErr: errpkg.ErrAlreadyExists},
 	}
 
 	for _, tt := range tests {
@@ -50,5 +51,21 @@ func TestVoterServiceCreate(t *testing.T) {
 				t.Fatalf("expected normalized email, got %q", voter.Email)
 			}
 		})
+	}
+}
+
+func TestVoterServiceCreateKeepsStoreFailures(t *testing.T) {
+	t.Parallel()
+
+	store := newFakeVoterStore()
+	store.createErr = errors.New("connection reset")
+
+	_, err := NewVoterService(store).Create("Budi", "budi@example.com")
+
+	if err == nil {
+		t.Fatal("expected the store failure to surface")
+	}
+	if errpkg.Is(err, errpkg.ErrInvalidInput) || errpkg.Is(err, errpkg.ErrAlreadyExists) {
+		t.Fatalf("store failure was disguised as a client error: %v", err)
 	}
 }

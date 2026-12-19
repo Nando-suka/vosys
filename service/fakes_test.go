@@ -5,15 +5,15 @@ import (
 	"time"
 	"voting-system/models"
 
-	"gorm.io/gorm"
+	errpkg "voting-system/errorspkg"
 )
 
 type fakeCandidateStore struct {
-	mu          sync.Mutex
-	nextID      uint
-	candidates  map[uint]*models.Candidate
-	createErr   error
-	deleteErr   error
+	mu         sync.Mutex
+	nextID     uint
+	candidates map[uint]*models.Candidate
+	createErr  error
+	deleteErr  error
 }
 
 func newFakeCandidateStore() *fakeCandidateStore {
@@ -35,7 +35,7 @@ func (s *fakeCandidateStore) FindByID(id uint) (*models.Candidate, error) {
 	defer s.mu.Unlock()
 	c, ok := s.candidates[id]
 	if !ok {
-		return nil, gorm.ErrRecordNotFound
+		return nil, errpkg.ErrCandidateNotFound(id)
 	}
 	copy := *c
 	return &copy, nil
@@ -69,9 +69,10 @@ func (s *fakeCandidateStore) Delete(candidate *models.Candidate) error {
 }
 
 type fakeVoterStore struct {
-	mu     sync.Mutex
-	nextID uint
-	voters map[string]*models.Voter
+	mu        sync.Mutex
+	nextID    uint
+	voters    map[string]*models.Voter
+	createErr error
 }
 
 func newFakeVoterStore() *fakeVoterStore {
@@ -91,8 +92,11 @@ func (s *fakeVoterStore) FindAll() ([]models.Voter, error) {
 func (s *fakeVoterStore) Create(voter *models.Voter) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.createErr != nil {
+		return s.createErr
+	}
 	if _, exists := s.voters[voter.Email]; exists {
-		return gorm.ErrDuplicatedKey
+		return errpkg.ErrAlreadyExistsError("email is already registered")
 	}
 	voter.ID = s.nextID
 	s.nextID++
@@ -124,7 +128,7 @@ func (s *fakeAuthStore) FindAdminByEmail(email string) (*models.Admin, error) {
 	defer s.mu.Unlock()
 	admin, ok := s.adminsByEmail[email]
 	if !ok {
-		return nil, gorm.ErrRecordNotFound
+		return nil, errpkg.ErrAdminNotFound(email)
 	}
 	copy := *admin
 	return &copy, nil
@@ -135,7 +139,7 @@ func (s *fakeAuthStore) FindAdminByID(id uint) (*models.Admin, error) {
 	defer s.mu.Unlock()
 	admin, ok := s.adminsByID[id]
 	if !ok {
-		return nil, gorm.ErrRecordNotFound
+		return nil, errpkg.ErrAdminNotFound(id)
 	}
 	copy := *admin
 	return &copy, nil
@@ -148,7 +152,7 @@ func (s *fakeAuthStore) CreateAdmin(admin *models.Admin) error {
 		return s.createAdminErr
 	}
 	if _, exists := s.adminsByEmail[admin.Email]; exists {
-		return gorm.ErrDuplicatedKey
+		return errpkg.ErrAlreadyExistsError("admin email already registered")
 	}
 	admin.ID = s.nextID
 	s.nextID++
@@ -163,7 +167,7 @@ func (s *fakeAuthStore) UpdateAdminPassword(adminID uint, passwordHash string) e
 	defer s.mu.Unlock()
 	admin, ok := s.adminsByID[adminID]
 	if !ok {
-		return gorm.ErrRecordNotFound
+		return errpkg.ErrAdminNotFound(adminID)
 	}
 	admin.PasswordHash = passwordHash
 	s.adminsByEmail[admin.Email] = admin
@@ -183,7 +187,7 @@ func (s *fakeAuthStore) FindRefreshTokenByHash(hash string) (*models.RefreshToke
 	defer s.mu.Unlock()
 	tok, ok := s.refreshByHash[hash]
 	if !ok {
-		return nil, gorm.ErrRecordNotFound
+		return nil, errpkg.ErrRefreshTokenNotFound("hash")
 	}
 	copy := *tok
 	if admin, ok := s.adminsByID[tok.AdminID]; ok {
@@ -196,12 +200,12 @@ func (s *fakeAuthStore) RevokeRefreshToken(id string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, tok := range s.refreshByHash {
-		if tok.ID == id {
+		if tok.ID == id && tok.RevokedAt == nil {
 			tok.RevokedAt = &now
 			return nil
 		}
 	}
-	return gorm.ErrRecordNotFound
+	return errpkg.ErrRefreshTokenNotFound(id)
 }
 
 type fakeIssuer struct {

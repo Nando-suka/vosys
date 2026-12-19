@@ -1,6 +1,9 @@
 package repository
 
 import (
+	"errors"
+
+	errpkg "voting-system/errorspkg"
 	"voting-system/models"
 
 	"gorm.io/gorm"
@@ -20,10 +23,14 @@ func (r *CandidateRepository) FindAll() ([]models.Candidate, error) {
 	return candidates, err
 }
 
+// FindByID returns a domain not-found error so callers never see gorm.ErrRecordNotFound.
 func (r *CandidateRepository) FindByID(id uint) (*models.Candidate, error) {
 	var candidate models.Candidate
 	err := r.db.First(&candidate, id).Error
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errpkg.ErrCandidateNotFound(id)
+		}
 		return nil, err
 	}
 	return &candidate, nil

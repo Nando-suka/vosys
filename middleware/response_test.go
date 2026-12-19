@@ -10,7 +10,6 @@ import (
 	errpkg "voting-system/errorspkg"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 )
 
 func TestRespondErrorStatusMapping(t *testing.T) {
@@ -27,7 +26,6 @@ func TestRespondErrorStatusMapping(t *testing.T) {
 		{name: "invalid input", err: errpkg.ErrInvalidInputError("bad"), status: http.StatusBadRequest, code: "INVALID_INPUT"},
 		{name: "unauthorized", err: errpkg.ErrUnauthorizedError(), status: http.StatusUnauthorized, code: "UNAUTHORIZED"},
 		{name: "forbidden", err: errpkg.ErrForbiddenError("nope"), status: http.StatusForbidden, code: "FORBIDDEN"},
-		{name: "gorm not found", err: gorm.ErrRecordNotFound, status: http.StatusNotFound, code: "NOT_FOUND"},
 		{name: "unknown", err: errors.New("boom"), status: http.StatusInternalServerError, code: "INTERNAL_SERVER_ERROR"},
 	}
 

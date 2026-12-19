@@ -33,7 +33,9 @@ func (s *VoterService) Create(name, email string) (*models.Voter, error) {
 
 	voter := &models.Voter{Name: name, Email: email}
 	if err := s.repo.Create(voter); err != nil {
-		return nil, errpkg.ErrInvalidInputError("email may already be in use")
+		// Duplicate emails arrive as ALREADY_EXISTS from the repository; any
+		// other failure must keep its real cause instead of becoming a 400.
+		return nil, err
 	}
 	return voter, nil
 }

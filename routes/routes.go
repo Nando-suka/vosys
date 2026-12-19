@@ -20,6 +20,9 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	gin.SetMode(cfg.GinMode)
 
 	r := gin.New()
+	// Do not trust proxy headers by default: the rate limiter keys on ClientIP,
+	// and a spoofable X-Forwarded-For would let one caller use many buckets.
+	_ = r.SetTrustedProxies(nil)
 	r.Use(gin.Recovery())
 	r.Use(middleware.CORS())
 	r.Use(middleware.Logger())

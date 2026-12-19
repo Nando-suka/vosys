@@ -16,7 +16,7 @@ func Connect(dsn string) *gorm.DB {
 
 	maxRetries := 15
 	for i := 1; i <= maxRetries; i++ {
-		db, err = gorm.Open(mysql.Open(dsn), &gorm.Config{})
+		db, err = gorm.Open(mysql.Open(dsn), &gorm.Config{TranslateError: true})
 		if err == nil {
 			break
 		}

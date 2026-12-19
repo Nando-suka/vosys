@@ -36,6 +36,7 @@ voting-system/
   web/             # demo UI
   postman/         # Postman collection for API testing
   scripts/         # helper scripts (run-local.ps1)
+  docs/uml/        # component, class, sequence and state diagrams
   main.go
 ```
 
@@ -46,6 +47,9 @@ voting-system/
 - **Controller**: translates HTTP request/response only.
 - **Middleware**: cross-cutting concerns (logging, rate limit, auth).
 - **errorspkg**: consistent API error format.
+
+The UML views live in [`docs/uml/`](docs/uml/README.md): component, class,
+sequence for casting a vote, and the voter state machine.
 
 ## Unified API Response Schema
 
